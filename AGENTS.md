@@ -44,7 +44,7 @@ sudo apt install -y \
   - Shebang: `#!/usr/bin/env -S uv run --script`
   - `requires-python = ">=3.14"`
   - Explicit `dependencies = [...]` (empty is OK).
-- Scripts must be fully type-annotated and intended to pass `uvx mypy --strict`.
+- Scripts must be fully type-annotated. Run `just ty` to check them against their declared dependencies.
 
 ## Directory Ownership
 

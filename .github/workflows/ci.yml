@@ -5,6 +5,20 @@ on:
   pull_request:
 
 jobs:
+  python:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ['3.14', '3.15']
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+      - uses: astral-sh/setup-uv@v10.2.0
+      - name: Check Python types
+        run: just ty "$UV_PYTHON"
+
   build-linux:
     runs-on: ubuntu-24.04
     strategy:

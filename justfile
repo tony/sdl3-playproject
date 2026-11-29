@@ -85,10 +85,17 @@ format: configure
 
 # Quick verification (format + lint + test)
 [group: 'check']
-check: format lint test
+check: ty format lint test
     @echo "✅ checks passed"
 
 # Full verification including clang-tidy
 [group: 'check']
 check-full: format lint tidy test
     @echo "✅ full checks passed"
+
+
+# Check Python script types and required signature annotations
+ty version="3.14":
+    uv sync --frozen --script .tools/combine_sprites.py
+    uvx --exclude-newer-package ty=0s --from ty==0.0.113 ty check --python "$(uv python find --script .tools/combine_sprites.py)" --python-version {{version}} --error-on-warning . .tools
+    uvx --from ruff==0.17.6 ruff check --select ANN001,ANN002,ANN003,ANN201,ANN202,ANN204,ANN205,ANN206 .tools
