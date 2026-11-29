@@ -20,12 +20,38 @@ Each row has max_frames columns (determined by longest animation).
 """
 
 from pathlib import Path
+from typing import Literal, TypedDict
 from PIL import Image
 import json
 
 
+class AnimationMetadata(TypedDict):
+    row: int
+    frames: int
+    source: str
+
+
+class DirectionMetadata(TypedDict):
+    sheet: str
+    animations: dict[str, AnimationMetadata]
+
+
+class SpriteMetadata(TypedDict):
+    frame_size: int
+    max_frames: int
+    directions: dict[str, DirectionMetadata]
+
+
+class CharacterMetadata(SpriteMetadata):
+    character: str
+
+
+class EnemyMetadata(SpriteMetadata):
+    enemy: str
+
+
 # Animation name mapping: game state -> pixellab directory name
-ANIM_ORDER: list[tuple[str, str]] = [
+ANIM_ORDER: list[tuple[str, str | None]] = [
     ("idle", "breathing-idle"),
     ("run", "running-6-frames"),
     ("jump", "two-footed-jump"),
@@ -102,7 +128,7 @@ def count_max_frames(char_dir: Path, char_name: str) -> int:
 
 def create_sprite_sheet(
     char_dir: Path, char_name: str, direction: str, max_frames: int
-) -> tuple[Image.Image, dict[str, dict[str, int]]]:
+) -> tuple[Image.Image, dict[str, AnimationMetadata]]:
     """Create sprite sheet for one character and direction."""
     num_rows = len(ANIM_ORDER)
     sheet_width = max_frames * FRAME_SIZE
@@ -113,7 +139,7 @@ def create_sprite_sheet(
     anims_dir = char_dir / "animations"
 
     # Metadata for TOML config generation
-    anim_metadata: dict[str, dict[str, int]] = {}
+    anim_metadata: dict[str, AnimationMetadata] = {}
 
     for row, (state_name, pixellab_name) in enumerate(ANIM_ORDER):
         if pixellab_name is None:
@@ -145,7 +171,7 @@ def create_sprite_sheet(
     return sheet, anim_metadata
 
 
-def process_character(char_dir: Path, output_dir: Path) -> dict[str, object]:
+def process_character(char_dir: Path, output_dir: Path) -> CharacterMetadata:
     """Process all directions for one character."""
     char_name = char_dir.name
     print(f"Processing {char_name}...")
@@ -153,7 +179,7 @@ def process_character(char_dir: Path, output_dir: Path) -> dict[str, object]:
     max_frames = count_max_frames(char_dir, char_name)
     print(f"  Max frames per row: {max_frames}")
 
-    all_metadata: dict[str, object] = {
+    all_metadata: CharacterMetadata = {
         "character": char_name,
         "frame_size": FRAME_SIZE,
         "max_frames": max_frames,
@@ -199,7 +225,7 @@ def count_enemy_max_frames(enemy_dir: Path, enemy_name: str) -> int:
 
 def create_enemy_sprite_sheet(
     enemy_dir: Path, enemy_name: str, direction: str, max_frames: int
-) -> tuple[Image.Image, dict[str, dict[str, int]]]:
+) -> tuple[Image.Image, dict[str, AnimationMetadata]]:
     """Create sprite sheet for one enemy and direction."""
     anim_order = ENEMY_ANIM_ORDER.get(enemy_name, [])
     num_rows = len(anim_order)
@@ -208,7 +234,7 @@ def create_enemy_sprite_sheet(
 
     sheet = Image.new("RGBA", (sheet_width, sheet_height), (0, 0, 0, 0))
     anims_dir = enemy_dir / "animations"
-    anim_metadata: dict[str, dict[str, int]] = {}
+    anim_metadata: dict[str, AnimationMetadata] = {}
 
     for row, (state_name, pixellab_name) in enumerate(anim_order):
         if not pixellab_name:
@@ -236,7 +262,7 @@ def create_enemy_sprite_sheet(
     return sheet, anim_metadata
 
 
-def process_enemy(enemy_dir: Path, output_dir: Path) -> dict[str, object]:
+def process_enemy(enemy_dir: Path, output_dir: Path) -> EnemyMetadata:
     """Process all directions for one enemy."""
     enemy_name = enemy_dir.name
     print(f"Processing enemy: {enemy_name}...")
@@ -244,7 +270,7 @@ def process_enemy(enemy_dir: Path, output_dir: Path) -> dict[str, object]:
     max_frames = count_enemy_max_frames(enemy_dir, enemy_name)
     print(f"  Max frames per row: {max_frames}")
 
-    all_metadata: dict[str, object] = {
+    all_metadata: EnemyMetadata = {
         "enemy": enemy_name,
         "frame_size": FRAME_SIZE,
         "max_frames": max_frames,
@@ -283,7 +309,7 @@ def main() -> None:
     output_dir = pixellab_dir / "sheets"
     output_dir.mkdir(exist_ok=True)
 
-    all_metadata: dict[str, object] = {}
+    all_metadata: dict[str, SpriteMetadata] = {}
 
     # Process each hero character (top-level dirs with animations/)
     skip_dirs = {"sheets", "enemies", "objects", "tilesets"}
@@ -313,7 +339,12 @@ def main() -> None:
     print("=" * 60)
     if "bolt" in all_metadata:
         bolt = all_metadata["bolt"]
-        east_anims = bolt["directions"]["east"]["animations"]  # type: ignore
+        east_anims = bolt["directions"]["east"]["animations"]
+
+        def setting(animation: str, key: Literal["row", "frames"], default: int) -> int:
+            metadata = east_anims.get(animation)
+            return metadata[key] if metadata is not None else default
+
         print(f"""
 [render]
 sheet = "assets/sprites/pixellab/sheets/bolt_east.png"
@@ -322,28 +353,28 @@ frame_h = {FRAME_SIZE}
 scale = 2.0
 
 [render.anims.idle]
-row = {east_anims.get("idle", {}).get("row", 0)}
-frames = {east_anims.get("idle", {}).get("frames", 1)}
+row = {setting("idle", "row", 0)}
+frames = {setting("idle", "frames", 1)}
 fps = 8.0
 
 [render.anims.run]
-row = {east_anims.get("run", {}).get("row", 1)}
-frames = {east_anims.get("run", {}).get("frames", 1)}
+row = {setting("run", "row", 1)}
+frames = {setting("run", "frames", 1)}
 fps = 12.0
 
 [render.anims.jump]
-row = {east_anims.get("jump", {}).get("row", 2)}
-frames = {east_anims.get("jump", {}).get("frames", 1)}
+row = {setting("jump", "row", 2)}
+frames = {setting("jump", "frames", 1)}
 fps = 12.0
 
 [render.anims.spin]
-row = {east_anims.get("special", {}).get("row", 3)}
-frames = {east_anims.get("special", {}).get("frames", 1)}
+row = {setting("special", "row", 3)}
+frames = {setting("special", "frames", 1)}
 fps = 16.0
 
 [render.anims.attack_melee]
-row = {east_anims.get("attack", {}).get("row", 4)}
-frames = {east_anims.get("attack", {}).get("frames", 1)}
+row = {setting("attack", "row", 4)}
+frames = {setting("attack", "frames", 1)}
 fps = 12.0
 """)
 

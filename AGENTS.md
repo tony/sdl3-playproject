@@ -44,7 +44,7 @@ sudo apt install -y \
   - Shebang: `#!/usr/bin/env -S uv run --script`
   - `requires-python = ">=3.14"`
   - Explicit `dependencies = [...]` (empty is OK).
-- Scripts must be fully type-annotated and intended to pass `uvx mypy --strict`.
+- Scripts must be fully type-annotated. Run `just ty` to check them against their declared dependencies.
 
 ## Directory Ownership
 
@@ -368,3 +368,20 @@ to identify which commits this branch actually introduced. Then:
   goal, default to staying in lane: protect the project's current
   goal, leave prior bleed alone, and don't introduce new bleed in the
   current change.
+
+## Python typing
+
+Give callers the most precise signature that covers supported behavior. Use
+`object` for a parameter only when every value is valid or when the function
+accepts unknown input for validation. Narrow unknown values before using them.
+Reserve `Any` for an inherently dynamic interface where Python cannot express
+the input contract. Explain the reason there and keep unchecked values out of
+the rest of the API.
+
+Before weakening a type, inspect real callers and try a precise alternative.
+A union can describe known alternatives, a protocol can name the operations a
+caller must provide, and a type parameter can preserve the relationship between
+an input and its result. Try both a supported call and a plausible misuse with
+ty. Check what downstream callers infer, whether the error is understandable,
+and whether existing valid calls still work. Never widen a type, cast a value,
+or suppress a diagnostic solely to make the checker pass.
